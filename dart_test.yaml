@@ -1,0 +1,5 @@
+flutter_test:
+  enable: true
+
+tags:
+  golden:

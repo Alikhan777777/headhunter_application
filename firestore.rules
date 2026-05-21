@@ -1,0 +1,147 @@
+rules_version = '2';
+
+// HeadHunter Firestore security rules
+// ─────────────────────────────────────────────────────────────────────────────
+// Collections used today:
+//   users/{uid}                          — profile (role, email, displayName)
+//   chats/{uidA_uidB}                    — chat room metadata
+//   chats/{uidA_uidB}/messages/{msgId}   — messages
+//
+// Collections ready for cloud sync (app still uses local DB for most of these):
+//   users/{uid}/applications/{id}        — employee job applications / appointments
+//   users/{uid}/savedCandidates/{id}   — recruiter saved candidates
+//   users/{uid}/preferences/{docId}    — theme, dismissed ids, search history, etc.
+//   companies/{companyId}              — job postings (optional cloud catalog)
+//   companies/{companyId}/jobs/{jobId}
+// ─────────────────────────────────────────────────────────────────────────────
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userExists() {
+      return isSignedIn() && userDoc().exists;
+    }
+
+    function userRole() {
+      return userDoc().data.role;
+    }
+
+    function isRecruiter() {
+      return userExists() && userRole() == 'recruiter';
+    }
+
+    function isEmployee() {
+      return userExists() && userRole() == 'employee';
+    }
+
+    function isChatParticipant(chatRoomId) {
+      return isSignedIn()
+        && chatRoomId.matches('.*' + request.auth.uid + '.*');
+    }
+
+    function validUserProfile() {
+      let data = request.resource.data;
+      return data.role in ['recruiter', 'employee']
+        && data.email is string
+        && data.displayName is string;
+    }
+
+    function validChatMessage() {
+      let data = request.resource.data;
+      return data.keys().hasAll(['senderId', 'senderEmail', 'text', 'timestamp'])
+        && data.senderId == request.auth.uid
+        && data.senderEmail is string
+        && data.text is string
+        && data.text.size() > 0
+        && data.text.size() <= 4000
+        && data.timestamp is timestamp;
+    }
+
+    // ── Users ─────────────────────────────────────────────────────────────────
+
+    match /users/{userId} {
+      // Any signed-in user can read profiles (chat directory: find recruiters/employees).
+      allow read: if isSignedIn();
+
+      allow create: if isOwner(userId) && validUserProfile();
+      allow update: if isOwner(userId) && validUserProfile();
+      allow delete: if isOwner(userId);
+
+      // Employee: job applications & appointment times (sync from ApplicationManager).
+      match /applications/{applicationId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Recruiter: saved / bookmarked candidates.
+      match /savedCandidates/{candidateId} {
+        allow read, write: if isOwner(userId) && isRecruiter();
+      }
+
+      // Per-user settings: dismissed candidate ids, search history, favorites, theme, etc.
+      match /preferences/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    // ── Chats ─────────────────────────────────────────────────────────────────
+
+    match /chats/{chatRoomId} {
+      allow read: if isChatParticipant(chatRoomId);
+
+      allow create, update: if isChatParticipant(chatRoomId)
+        && request.resource.data.participantIds.hasAll([request.auth.uid]);
+
+      allow delete: if isChatParticipant(chatRoomId);
+
+      match /messages/{messageId} {
+        allow read: if isChatParticipant(chatRoomId);
+
+        allow create: if isChatParticipant(chatRoomId) && validChatMessage();
+
+        // Users may edit/delete only their own messages.
+        allow update, delete: if isChatParticipant(chatRoomId)
+          && resource.data.senderId == request.auth.uid;
+      }
+    }
+
+    // ── Companies & jobs (optional cloud catalog) ─────────────────────────────
+
+    match /companies/{companyId} {
+      allow read: if isSignedIn();
+
+      allow create, update, delete: if isRecruiter();
+
+      match /jobs/{jobId} {
+        allow read: if isSignedIn();
+        allow create, update, delete: if isRecruiter();
+      }
+    }
+
+    // Top-level applications (alternative shape: includes userId field).
+    match /applications/{applicationId} {
+      allow read: if isSignedIn()
+        && (resource.data.userId == request.auth.uid || isRecruiter());
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && isEmployee();
+
+      allow update, delete: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+    }
+  }
+}

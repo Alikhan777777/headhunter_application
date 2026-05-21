@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<uri-paths>
+    <!--
+      Assignment deep-link paths for HeadHunter.
+      Update hosts/schemes in AndroidManifest.xml if your teacher provided a different domain.
+    -->
+    <path value="/login" />
+    <path value="/0" />
+    <path value="/1" />
+    <path value="/2" />
+    <path value="/3" />
+    <path value="/4" />
+    <path value="/0/company/*" />
+</uri-paths>

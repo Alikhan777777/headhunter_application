@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "298626489917",
+    "project_id": "headhunter-application",
+    "storage_bucket": "headhunter-application.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:298626489917:android:c61701da7f0aafe77bd454",
+        "android_client_info": {
+          "package_name": "com.headhunter.headhunter"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCkjrFIG08cJWno0NXHFj8tR0HCsX-K3s8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
